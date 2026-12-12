@@ -1,0 +1,137 @@
+# Captured 2026-12-12T15:32:25Z against docker compose backend (fresh volume), curl 8.7.1
+
+=== BUG-01: POST amount 19.99 ===
+> POST /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> Content-Type: application/json
+> Content-Length: 50
+> 
+< HTTP/1.1 201 Created
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 174
+< content-type: application/json
+< 
+HTTP/1.1 201 Created
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 174
+content-type: application/json
+
+{"id":1,"title":"Lunch","amount":19.98,"category":"food","latitude":null,"longitude":null,"spent_on":"2026-12-12","receipt_url":null,"created_at":"2026-12-12T15:32:25+00:00"}
+
+
+=== BUG-01: POST amount 0.29 ===
+> POST /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> Content-Type: application/json
+> Content-Length: 49
+> 
+< HTTP/1.1 201 Created
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 173
+< content-type: application/json
+< 
+HTTP/1.1 201 Created
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 173
+content-type: application/json
+
+{"id":2,"title":"Candy","amount":0.28,"category":"food","latitude":null,"longitude":null,"spent_on":"2026-12-12","receipt_url":null,"created_at":"2026-12-12T15:32:25+00:00"}
+
+
+=== BUG-01: GET /api/expenses (round-trip) ===
+> GET /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> 
+< HTTP/1.1 200 OK
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 350
+< content-type: application/json
+< 
+HTTP/1.1 200 OK
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 350
+content-type: application/json
+
+[{"id":2,"title":"Candy","amount":0.28,"category":"food","latitude":null,"longitude":null,"spent_on":"2026-12-12","receipt_url":null,"created_at":"2026-12-12T15:32:25+00:00"},{"id":1,"title":"Lunch","amount":19.98,"category":"food","latitude":null,"longitude":null,"spent_on":"2026-12-12","receipt_url":null,"created_at":"2026-12-12T15:32:25+00:00"}]
+
+
+=== BUG-02: POST title 99 chars (control) ===
+> POST /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> Content-Type: application/json
+> Content-Length: 122
+> 
+< HTTP/1.1 201 Created
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 267
+< content-type: application/json
+< 
+HTTP/1.1 201 Created
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 267
+content-type: application/json
+
+{"id":3,"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","amount":1.0,"category":"other","latitude":null,"longitude":null,"spent_on":"2026-12-12","receipt_url":null,"created_at":"2026-12-12T15:32:25+00:00"}
+
+
+=== BUG-02: POST title 100 chars ===
+> POST /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> Content-Type: application/json
+> Content-Length: 123
+> 
+< HTTP/1.1 422 Unprocessable Entity
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 43
+< content-type: application/json
+< 
+HTTP/1.1 422 Unprocessable Entity
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 43
+content-type: application/json
+
+{"detail":"title must be 1-100 characters"}
+
+
+=== BUG-02: POST title 101 chars (Pydantic 422, different body format) ===
+> POST /api/expenses HTTP/1.1
+> Host: localhost:8000
+> User-Agent: curl/8.7.1
+> Accept: */*
+> Content-Type: application/json
+> Content-Length: 124
+> 
+< HTTP/1.1 422 Unprocessable Entity
+< date: Sat, 12 Dec 2026 15:32:24 GMT
+< server: uvicorn
+< content-length: 249
+< content-type: application/json
+< 
+HTTP/1.1 422 Unprocessable Entity
+date: Sat, 12 Dec 2026 15:32:24 GMT
+server: uvicorn
+content-length: 249
+content-type: application/json
+
+{"detail":[{"type":"string_too_long","loc":["body","title"],"msg":"String should have at most 100 characters","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctx":{"max_length":100}}]}
+
