@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task &amp; Expense Tracker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Task &amp; Expense Tracker</h1>
+    <nav>
+      <button id="tab-expenses" class="tab active" data-tab="expenses">Expenses</button>
+      <button id="tab-tasks" class="tab" data-tab="tasks">Tasks</button>
+      <a href="/docs" target="_blank">API docs</a>
+    </nav>
+  </header>
+
+  <div id="error" class="error" role="alert" hidden></div>
+
+  <main>
+    <section id="expenses">
+      <form id="expense-form" class="card">
+        <h2>Add expense</h2>
+        <label>Title
+          <input id="exp-title" name="title" type="text" required>
+        </label>
+        <label>Amount
+          <input id="exp-amount" name="amount" type="number" step="0.01" required>
+        </label>
+        <label>Category
+          <select id="exp-category" name="category">
+            <option value="food">Food</option>
+            <option value="transport">Transport</option>
+            <option value="shopping">Shopping</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>Date
+          <input id="exp-date" name="spent_on" type="date">
+        </label>
+        <button id="exp-submit" type="submit">Save expense</button>
+      </form>
+
+      <div class="card">
+        <h2>Total: <span id="total">0.00</span></h2>
+        <ul id="expense-list" class="list"></ul>
+      </div>
+    </section>
+
+    <section id="tasks" hidden>
+      <form id="task-form" class="card">
+        <h2>Add task</h2>
+        <input id="task-title" type="text" placeholder="What needs doing?" required>
+        <button id="task-submit" type="submit">Add</button>
+      </form>
+      <div class="card">
+        <ul id="task-list" class="list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
