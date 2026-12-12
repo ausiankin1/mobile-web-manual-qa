@@ -1,0 +1,12 @@
+services:
+  tracker:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - tracker-data:/data
+
+volumes:
+  tracker-data:
