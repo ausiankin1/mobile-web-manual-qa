@@ -5,7 +5,7 @@
 - Android: Pixel 6 Emulator, Android 14 (API 34), сборка debug, `BASE_URL=http://10.0.2.2:8000/`
 - Web: Chrome (последняя стабильная), macOS
 - Инструменты: Swagger UI `/docs`, curl, Newman, Chrome (headless для скриншотов)
-- iOS (BUG-09…11): iPhone 15 Simulator, iOS 17.5, Mobile Safari, Safari Web Inspector, Proxyman, `xcrun simctl`, Console.app; прогон симулятора выполняется в GitHub Actions ([ios-simulator.yml](../.github/workflows/ios-simulator.yml))
+- iOS (BUG-09…12): iPhone 17 Pro Simulator, iOS 26.2, Mobile Safari, Safari Web Inspector, Proxyman, `xcrun simctl`, Console.app; прогон симулятора выполняется в GitHub Actions ([ios-simulator.yml](../.github/workflows/ios-simulator.yml))
 
 Сводка:
 
@@ -22,6 +22,7 @@
 | BUG-09 | iOS Safari масштабирует страницу при фокусе в поле ввода (font-size 15px) | Major | Medium | Web (iOS) |
 | BUG-10 | Элементы управления меньше 44x44 pt: ×, чекбокс задачи, вкладки | Minor | Medium | Web (iOS) |
 | BUG-11 | После возврата в Safari из фона список и итог остаются устаревшими | Major | Medium | Web (iOS) |
+| BUG-12 | Поле Date (`type=date`) выходит за границы карточки в Mobile Safari | Minor | Medium | Web (iOS) |
 
 ---
 
@@ -348,7 +349,7 @@ java.lang.SecurityException: uid 10184 does not have android.permission.ACCESS_C
 **Severity:** Major. На каждом вводе страница «прыгает» и остаётся увеличенной, форма уходит за край экрана, пользователь вынужден вручную возвращать масштаб.
 **Priority:** Medium. Затрагивает весь мобильный ввод на iOS, исправление в одну строку CSS.
 
-**Окружение:** iPhone 15 Simulator, iOS 17.5, Mobile Safari, backend `http://localhost:8000`.
+**Окружение:** iPhone 17 Pro Simulator, iOS 26.2, Mobile Safari, backend `http://localhost:8000`.
 
 **Предусловия:** БД пуста, страница открыта в портретной ориентации, масштаб 100%.
 
@@ -385,7 +386,7 @@ xcrun simctl spawn booted log stream --level debug --predicate 'process == "Mobi
 **Severity:** Minor. Данные не искажаются, но возможны промахи; при промахе по соседней строке × удаляется не тот расход (подтверждения удаления нет).
 **Priority:** Medium. Удаление необратимо, а область нажатия мала.
 
-**Окружение:** iPhone 15 Simulator, iOS 17.5, Mobile Safari; замеры размеров в Chromium 390x844.
+**Окружение:** iPhone 17 Pro Simulator, iOS 26.2, Mobile Safari; замеры размеров в Chromium 390x844.
 
 **Предусловия:** есть расход и задача.
 
@@ -423,7 +424,7 @@ xcrun simctl spawn booted log stream --level debug --predicate 'process == "Mobi
 **Severity:** Major. Пользователь видит неверный итог и устаревшие задачи и может принимать решения по ним; нарушается синхронизация между клиентами (раздел 4.5 чек-листа).
 **Priority:** Medium. Обходной путь есть (pull-to-refresh), но на iOS вкладки живут в фоне часами.
 
-**Окружение:** iPhone 15 Simulator, iOS 17.5, Mobile Safari, backend Docker, Swagger UI.
+**Окружение:** iPhone 17 Pro Simulator, iOS 26.2, Mobile Safari, backend Docker, Swagger UI.
 
 **Предусловия:** БД пуста; в Safari открыта главная страница (список пуст, Total 0.00).
 
@@ -451,3 +452,36 @@ xcrun simctl spawn booted log show --last 2m --style compact --predicate 'proces
 Фактические строки лога появятся после ручного прогона на Simulator; в репорт они не выдуманы.
 
 **Вложения:** трасса Proxyman и скриншот до/после: приложить после ручного прогона на Simulator.
+
+---
+
+## BUG-12. Поле Date (`type=date`) выходит за правую границу карточки в Mobile Safari
+
+**Где:** веб-клиент, форма «Add expense», поле `#exp-date`
+**Когда:** открытие страницы в Mobile Safari на iPhone (портрет)
+
+**Severity:** Minor. Данные не искажаются, но форма выглядит сломанной, правый край поля обрезается и уходит за карточку.
+**Priority:** Medium. Дефект виден сразу на главном экране при любом заходе с iPhone.
+
+**Окружение:** iPhone 17 Pro Simulator, iOS 26.2, Mobile Safari, backend `http://localhost:8000` (прогон GitHub Actions `ios-simulator`).
+
+**Предусловия:** страница открыта впервые, поле Date заполнено текущей датой (скрипт ставит `new Date().toLocaleDateString('en-CA')`).
+
+**Шаги воспроизведения:**
+1. `xcrun simctl openurl booted http://localhost:8000/`.
+2. Посмотреть на форму «Add expense» и сравнить правые края полей Title, Amount, Category и Date.
+
+**Фактический результат:** поле Date шире остальных полей и карточки: его правая граница выступает за край белой карточки почти до края экрана. Значение «Dec 20, 2026» выровнено по центру, остальные поля выровнены по левому краю, высота поля больше (около 130 px в скриншоте против 105 px у Title).
+
+**Ожидаемый результат:** все поля формы одной ширины внутри карточки, текст выровнен одинаково.
+
+**Технические детали / гипотеза:**
+- `input, select { display: block; width: 100%; padding: 8px; ... }` при `box-sizing: border-box` для всех элементов (`* { box-sizing: border-box; }`). У `input[type=date]` в WebKit свой внутренний размер и `text-align: center` по умолчанию, поэтому поле игнорирует `width: 100%` и растягивается по содержимому.
+- В Chromium (замер при 390x844) ширина `#exp-date` равна 334 px, как у остальных полей, поэтому дефект специфичен для Safari и не виден в Chrome DevTools.
+- Вероятное исправление: `input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; text-align: left; }`.
+
+**Вложения:**
+Реальный скриншот из прогона GitHub Actions (iPhone 17 Pro, iOS 26.2); поверх списка показана системная подсказка Safari о меню, в нижней карточке виден длинный заголовок «aaaa…» (BUG-08 воспроизводится и на iOS).
+![Mobile Safari: поле Date шире карточки](screenshots/bug_12_ios_date_input_overflow.png)
+
+Серверный журнал того же прогона: [logs/ios_simulator_server_access.txt](logs/ios_simulator_server_access.txt) (запросы `GET /`, `/style.css`, `/app.js`, `/api/tasks`, `/api/expenses` от Mobile Safari).
