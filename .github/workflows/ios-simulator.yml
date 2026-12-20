@@ -1,0 +1,85 @@
+name: ios-simulator
+
+# Реальный прогон веб-клиента в Mobile Safari на iOS Simulator (macOS-раннер GitHub Actions).
+# Запуск вручную: Actions -> ios-simulator -> Run workflow. Артефакты (скриншоты и логи) в разделе Artifacts.
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Имя симулятора (подстрока), например 'iPhone 15'"
+        default: "iPhone"
+  push:
+    paths:
+      - "backend/app/static/**"
+      - ".github/workflows/ios-simulator.yml"
+
+jobs:
+  mobile-safari:
+    name: Mobile Safari on iOS Simulator
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Start backend
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          DATA_DIR="$RUNNER_TEMP/data" nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/uvicorn.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/uvicorn.pid"
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
+
+      - name: Seed test data
+        run: |
+          curl -sf -X POST localhost:8000/api/expenses -H 'Content-Type: application/json' \
+            -d '{"title":"Lunch","amount":12.5,"category":"food"}'
+          curl -sf -X POST localhost:8000/api/expenses -H 'Content-Type: application/json' \
+            -d '{"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","amount":1}'
+          curl -sf -X POST localhost:8000/api/tasks -H 'Content-Type: application/json' -d '{"title":"Сдать отчёт"}'
+
+      - name: Boot iPhone simulator
+        run: |
+          mkdir -p ios-evidence
+          DEVICE_NAME="${{ github.event.inputs.device || 'iPhone' }}"
+          xcrun simctl list devices available > ios-evidence/simctl_devices.txt
+          UDID=$(xcrun simctl list devices available | grep "$DEVICE_NAME" | grep -v -i "se\b" | head -1 | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices | grep "$UDID" | tee ios-evidence/booted_device.txt
+
+      - name: Open app in Mobile Safari and capture
+        run: |
+          xcrun simctl spawn "$UDID" log stream --level debug \
+            --predicate 'process == "MobileSafari" OR process == "com.apple.WebKit.Networking"' \
+            > ios-evidence/safari_log_stream.txt 2>&1 &
+          echo $! > "$RUNNER_TEMP/logstream.pid"
+          xcrun simctl openurl "$UDID" http://localhost:8000/
+          sleep 15
+          xcrun simctl io "$UDID" screenshot ios-evidence/ios_web_expenses.png
+          xcrun simctl openurl "$UDID" http://localhost:8000/docs
+          sleep 10
+          xcrun simctl io "$UDID" screenshot ios-evidence/ios_swagger.png
+          xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+            --predicate 'process == "MobileSafari" OR process == "com.apple.WebKit.Networking"' \
+            > ios-evidence/safari_log_show.txt 2>&1 || true
+          grep -E "GET /(api|app.js|style.css)?" "$RUNNER_TEMP/uvicorn.log" > ios-evidence/server_access_log.txt || true
+
+      - name: Stop background processes
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/logstream.pid")" 2>/dev/null || true
+          kill "$(cat "$RUNNER_TEMP/uvicorn.pid")" 2>/dev/null || true
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-evidence
+          path: ios-evidence/
