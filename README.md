@@ -1,27 +1,28 @@
 # Task & Expense Tracker: ручное тестирование веб- и мобильного приложения
 
-Учебный стенд для практики ручного тестирования: REST API, веб-клиент и Android-клиент, а также тестовая
-документация по нему.
+Учебный стенд для практики ручного тестирования: REST API, веб-клиент, Android-клиент и проверки на iOS
+(Mobile Safari, iOS Simulator), а также тестовая документация по нему.
 
 ## QA-артефакты
 
 | Документ | Содержание |
 |---|---|
 | [01_checklist.md](qa-artifacts/01_checklist.md) | Чек-лист: функциональные проверки, тест-дизайн, API, мобильная специфика, анализ трафика |
+| [04_ios_testing_checklist.md](qa-artifacts/04_ios_testing_checklist.md) | Чек-лист iOS: Mobile Safari, Safe Area, клавиатура, touch targets, жизненный цикл, Proxyman, логи `xcrun simctl` / Console.app |
 | [02_test_cases.md](qa-artifacts/02_test_cases.md) | 8 детальных тест-кейсов (позитивные и негативные, с техниками тест-дизайна) |
-| [03_bug_reports.md](qa-artifacts/03_bug_reports.md) | 8 баг-репортов с severity/priority, шагами и гипотезами причин |
+| [03_bug_reports.md](qa-artifacts/03_bug_reports.md) | 11 баг-репортов (BUG-09…11 для iOS) с severity/priority, шагами и гипотезами причин |
 | [postman_collection.json](qa-artifacts/postman_collection.json) | Postman Collection v2.1: все эндпоинты, граничные значения, проверки `pm.test` |
 | [logs/](qa-artifacts/logs/) | HTTP-трассы дефектов API |
 | [screenshots/](qa-artifacts/screenshots/) | Скриншоты дефектов |
 
-**Результат:** 8 дефектов: 3 Critical (падения и блокировка UI на Android), 2 Major (потеря копейки в сумме,
+**Результат:** 11 дефектов (BUG-09…11 относятся к iOS и пока найдены анализом кода и замерами вёрстки, прогон Simulator запускается в GitHub Actions). Основные 8 дефектов: 3 Critical (падения и блокировка UI на Android), 2 Major (потеря копейки в сумме,
 расхождение итогов между клиентами), 3 Minor. BUG-03…06 найдены анализом кода, остальные воспроизведены на стенде.
 
 ## Структура проекта
 
 ```
 ├── docker-compose.yml
-├── .github/workflows/          # проверка API и сборки Android в GitHub Actions
+├── .github/workflows/          # проверка API, сборки Android и прогон iOS Simulator в GitHub Actions
 ├── qa-artifacts/               # тестовая документация
 ├── backend/
 │   ├── Dockerfile
@@ -37,6 +38,7 @@
 | REST API | Python, FastAPI, SQLite, Swagger UI | `backend/` |
 | Веб-клиент | HTML/JS/CSS, раздаётся FastAPI | `backend/app/static/` |
 | Android | Kotlin, Compose, Retrofit/Moshi | `android/` |
+| iOS | Mobile Safari в Xcode iOS Simulator, Safari Web Inspector, Proxyman, `xcrun simctl`, Console.app | `qa-artifacts/04_ios_testing_checklist.md`, `.github/workflows/ios-simulator.yml` |
 
 ## 1. Запуск backend и веб-клиента
 
@@ -137,3 +139,28 @@ npx newman run qa-artifacts/postman_collection.json --working-dir qa-artifacts/f
 ```
 
 Проверки, задевающие известные дефекты, ожидаемо падают.
+
+## 5. iOS: Mobile Safari и Simulator
+
+Нативного iOS-клиента нет, поэтому iOS-покрытие относится к веб-клиенту в Mobile Safari. Чек-лист: [04_ios_testing_checklist.md](qa-artifacts/04_ios_testing_checklist.md), дефекты BUG-09…11 в [03_bug_reports.md](qa-artifacts/03_bug_reports.md).
+
+Инструменты: Xcode iOS Simulator, Safari Web Inspector, Proxyman (Charles), Console.app и `xcrun simctl`.
+
+### Локальный запуск (нужен Xcode)
+
+```bash
+xcrun simctl boot "iPhone 15" && open -a Simulator
+xcrun simctl openurl booted http://localhost:8000/
+xcrun simctl io booted screenshot qa-artifacts/screenshots/ios_web_home.png
+xcrun simctl spawn booted log show --last 1m --style compact --predicate 'process == "MobileSafari"'
+```
+
+Симулятор использует сеть macOS, поэтому адрес `localhost:8000` работает без `10.0.2.2`, как в Android.
+
+### Прогон в GitHub Actions (без установки Xcode)
+
+Workflow [ios-simulator.yml](.github/workflows/ios-simulator.yml) на `macos-latest` поднимает FastAPI, загружает симулятор iPhone, открывает приложение в Mobile Safari, делает скриншоты и собирает логи. Запуск: *Actions -> ios-simulator -> Run workflow*. Результаты лежат в артефакте `ios-evidence`.
+
+### Proxyman на iOS
+
+Для HTTPS: установить корневой сертификат (*Certificate -> Install Certificate on iOS*) и включить полное доверие в *Settings -> General -> About -> Certificate Trust Settings*. Подробности и сценарии в разделе 3 iOS-чек-листа.
